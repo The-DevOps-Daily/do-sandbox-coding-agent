@@ -43,7 +43,8 @@ run.write("01-create", {
   idleTimeoutSeconds: info.idleTimeoutSeconds,
   keepWarm: info.keepWarm,
   configId: info.configId,
-  // Everything else the API returned, minus the manifest (already in state.json).
-  raw: { ...info, manifest: undefined },
+  sandboxId: info.sandboxId,
+  createdAt: info.createdAt,
+  mutability: info.mutability,
 });
 console.log(`run ${run.id}: session ${info.name} (${session.id}) is ${session.status}`);

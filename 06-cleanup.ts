@@ -1,7 +1,7 @@
 // Stage 6: destroy the session, delete the config the API saved for it, and prove both are gone.
 // Also checks the managed model key: readable inside the sandbox, and revoked once the config is deleted.
 import { NotFoundError } from "@digitalocean/dots/harness-runtime";
-import { client, Run } from "./lib/run.js";
+import { addSecret, client, Run } from "./lib/run.js";
 
 const INFERENCE = "https://inference.do-ai.run/v1/models";
 const KEY_VARS = ["HARNESS_INFERENCE_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"];
@@ -34,6 +34,7 @@ if (session && process.env.SKIP_KEY_CHECK !== "1") {
     if (out.exitCode === 0 && out.stdout.trim()) {
       key = out.stdout.trim();
       keyVar = name;
+      addSecret(key);
       break;
     }
   }
@@ -43,7 +44,11 @@ if (session && process.env.SKIP_KEY_CHECK !== "1") {
 // destroy() on a session found with sessions.get() deletes the session only. The SDK deletes the saved
 // config just for a Session object that came from sessions.create() in the same process.
 if (session) await session.destroy();
-const sessionGone = !(await exists(() => hr.sessions.get(state.sessionId))) || (await hr.sessions.get(state.sessionId)).status;
+const after = await hr.sessions.get(state.sessionId).catch((err) => {
+  if (err instanceof NotFoundError) return undefined;
+  throw err;
+});
+const sessionAfter = after ? after.status : "not found";
 const configAfterDestroy = state.configId ? await exists(() => hr.environments.get(state.configId!)) : false;
 if (key) keyChecks.push({ when: "after session destroy", status: await keyStatus(key) });
 
@@ -68,7 +73,7 @@ for await (const s of hr.sessions.list({ search: state.sessionName })) {
 
 run.write("06-cleanup", {
   sessionId: state.sessionId,
-  sessionAfterDestroy: sessionGone === true ? "not found" : sessionGone,
+  sessionAfterDestroy: sessionAfter,
   configId: state.configId,
   configStillThereAfterSessionDestroy: configAfterDestroy,
   configGone,
@@ -76,7 +81,7 @@ run.write("06-cleanup", {
   keyChecks,
   leftovers,
 });
-console.log(`session after destroy: ${sessionGone === true ? "not found" : sessionGone}`);
+console.log(`session after destroy: ${sessionAfter}`);
 console.log(`config ${state.configId}: still there after destroy = ${configAfterDestroy}, gone now = ${configGone}`);
 for (const c of keyChecks) console.log(`model key (${keyVar}) ${c.when}: HTTP ${c.status}`);
 console.log(`leftover sessions: ${leftovers.length ? leftovers.join(", ") : "none"}`);

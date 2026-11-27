@@ -1,7 +1,7 @@
 // Stage 5: start the fixed app inside the sandbox and reach it from this machine through a port-forward.
 // Harness Runtime has no public preview URL; the tunnel is the only way in.
 import { createServer, type Socket } from "node:net";
-import { client, Run } from "./lib/run.js";
+import { client, registerSandboxSecrets, Run } from "./lib/run.js";
 
 const SANDBOX_PORT = 8080;
 const LOCAL_PORT = Number(process.env.LOCAL_PORT ?? 18080);
@@ -9,6 +9,7 @@ const LOCAL_PORT = Number(process.env.LOCAL_PORT ?? 18080);
 const hr = client();
 const { run, state } = Run.open();
 const session = await hr.sessions.get(state.sessionId);
+await registerSandboxSecrets(session);
 
 // spawn returns while the server runs. Its stdout tells us when it is listening.
 let listening!: () => void;

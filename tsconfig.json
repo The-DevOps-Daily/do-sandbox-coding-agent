@@ -8,5 +8,5 @@
     "noEmit": true,
     "lib": ["ES2022", "ESNext.Disposable", "DOM"]
   },
-  "include": ["*.ts", "lib/**/*.ts", "breaks/**/*.ts"]
+  "include": ["*.ts", "lib/**/*.ts", "breaks/**/*.ts", "tests/**/*.ts"]
 }

@@ -1,9 +1,10 @@
 // Stage 2: look around the sandbox, clone the repository, and record the failing baseline.
-import { client, REPO_URL, Run, testCounts } from "./lib/run.js";
+import { client, registerSandboxSecrets, REPO_URL, Run, testCounts } from "./lib/run.js";
 
 const hr = client();
 const { run, state } = Run.open();
 const session = await hr.sessions.get(state.sessionId);
+await registerSandboxSecrets(session);
 
 // Which variables the agent can see. Names only: values never leave the sandbox here.
 const machine = await session.exec(

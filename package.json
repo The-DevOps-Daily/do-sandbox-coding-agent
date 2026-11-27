@@ -11,7 +11,8 @@
     "cleanup": "tsx 06-cleanup.ts",
     "sweep": "tsx sweep.ts",
     "break:egress": "tsx breaks/egress.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts"
   },
   "license": "MIT",
   "type": "module",

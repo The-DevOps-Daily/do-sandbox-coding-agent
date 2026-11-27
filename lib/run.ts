@@ -47,15 +47,41 @@ export function stamp(): string {
   return hash.digest("hex").slice(0, 16);
 }
 
-// Known credential shapes. Event payloads and command output pass through this before they hit disk.
+// Everything written to disk passes through redact(). It strips known secret VALUES first (this
+// process's credential variables, plus any value registered with addSecret, such as the managed
+// model key read from the sandbox), then anything shaped like a credential.
 const SECRET_PATTERNS = [
-  /\bdo[opr]_v1_[A-Za-z0-9]{20,}/g,
-  /\bsk-[A-Za-z0-9_-]{16,}/g,
+  /\b[a-z]{2,4}_v1_[A-Za-z0-9]{20,}/g, // DigitalOcean tokens and model access keys (dop_v1_, doo_v1_, ...)
+  /\bsk-[A-Za-z0-9_-]{16,}/g, // Anthropic and OpenAI keys
   /\bgh[pousr]_[A-Za-z0-9]{20,}/g,
   /\bgithub_pat_[A-Za-z0-9_]{20,}/g,
+  /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/g,
 ];
+const CREDENTIAL_NAME = /KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|_PAT$/;
+const secretValues = new Set<string>(
+  Object.entries(process.env)
+    .filter(([name, value]) => CREDENTIAL_NAME.test(name) && value && value.length >= 12)
+    .map(([, value]) => value!),
+);
+export function addSecret(value: string | undefined): void {
+  if (value && value.length >= 12) secretValues.add(value);
+}
 export function redact(text: string): string {
-  return SECRET_PATTERNS.reduce((out, re) => out.replace(re, "[redacted]"), text);
+  let out = text;
+  for (const value of secretValues) out = out.split(value).join("[redacted]");
+  return SECRET_PATTERNS.reduce((acc, re) => acc.replace(re, "[redacted]"), out);
+}
+
+// Variables in the sandbox that hold credentials. Stages that save sandbox output read their
+// values into memory (never to disk) so redact() can strip them by value.
+export const SANDBOX_SECRET_VARS = ["HARNESS_INFERENCE_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GITHUB_TOKEN"];
+export async function registerSandboxSecrets(session: {
+  exec(cmd: string[]): Promise<{ exitCode: number; stdout: string }>;
+}): Promise<void> {
+  for (const name of SANDBOX_SECRET_VARS) {
+    const out = await session.exec(["printenv", name]);
+    if (out.exitCode === 0) addSecret(out.stdout.trim());
+  }
 }
 
 export interface RunState {

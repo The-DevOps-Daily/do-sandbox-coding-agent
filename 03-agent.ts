@@ -1,5 +1,6 @@
 // Stage 3: give Claude Code the task, stream its output, and answer its approval requests.
-import { client, Run } from "./lib/run.js";
+import { decide } from "./lib/approve.js";
+import { client, registerSandboxSecrets, Run } from "./lib/run.js";
 
 const PROMPT = [
   "The repository is cloned at /workspace/repo.",
@@ -9,16 +10,12 @@ const PROMPT = [
   "Run the tests to confirm, then reply with a short summary of the change.",
 ].join(" ");
 
-// Commands the agent may not run, whatever it says. The egress allowlist is the real network boundary;
-// this keeps the run honest and the log readable.
-const REFUSE = [/\bgit\s+push\b/, /\bcurl\b/, /\bwget\b/, /\b(printenv|env)\b\s*($|\|)/, /\brm\s+-rf\s+\/(\s|$)/];
-
 // Finds the command text in an approval payload, wherever the adapter put it.
-function commandOf(details: unknown): string {
+function fieldOf(details: unknown, field: string): string {
   if (details && typeof details === "object") {
     for (const [key, value] of Object.entries(details)) {
-      if (key === "command" && typeof value === "string") return value;
-      const nested = commandOf(value);
+      if (key === field && typeof value === "string") return value;
+      const nested = fieldOf(value, field);
       if (nested) return nested;
     }
   }
@@ -28,12 +25,14 @@ function commandOf(details: unknown): string {
 const hr = client();
 const { run, state } = Run.open();
 const session = await hr.sessions.get(state.sessionId);
+// Read the sandbox credentials into memory so the event log can be redacted by value.
+await registerSandboxSecrets(session);
 
 const interrupt = new AbortController();
 process.once("SIGINT", () => interrupt.abort(new Error("interrupted")));
 
 const counts: Record<string, number> = {};
-const approvals: { tool?: string; category?: string; command: string; decision: string }[] = [];
+const approvals: { tool?: string; category?: string; command: string; cwd: string; decision: string; reason: string }[] = [];
 const t0 = performance.now();
 let firstTokenAt: number | undefined;
 
@@ -49,12 +48,14 @@ const result = await session.run(PROMPT, {
     run.append("03-events.jsonl", { type: event.type, eventId: event.eventId, runId: event.runId, payload: event.payload });
   },
   onApproval: async (req) => {
-    const command = commandOf(req.details);
-    const refused = REFUSE.some((re) => re.test(command));
-    approvals.push({ tool: req.toolName, category: req.category, command, decision: refused ? "reject" : "approve" });
-    console.error(`\n[approval] ${req.toolName ?? req.category}: ${command || "(no command)"} -> ${refused ? "reject" : "approve"}`);
-    if (refused) await req.reject("not allowed in this demo");
-    else await req.approve();
+    // Only shell commands on the allowlist are approved. Every other request is rejected.
+    const command = fieldOf(req.details, "command");
+    const cwd = fieldOf(req.details, "cwd") || "/workspace";
+    const { approve, reason } = command ? decide(command, cwd) : { approve: false, reason: "no command in the request" };
+    approvals.push({ tool: req.toolName, category: req.category, command, cwd, decision: approve ? "approve" : "reject", reason });
+    console.error(`\n[approval] ${req.toolName ?? req.category}: ${command || "(no command)"} -> ${approve ? "approve" : `reject (${reason})`}`);
+    if (approve) await req.approve();
+    else await req.reject(`${reason}. Allowed: cd into /workspace/repo, node --test, read-only git, ls, cat, grep.`);
   },
 });
 run.timing("agent-run", performance.now() - t0);

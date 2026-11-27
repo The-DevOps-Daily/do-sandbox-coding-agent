@@ -13,13 +13,15 @@ for await (const s of hr.sessions.list({ search: NAME_PREFIX })) {
   }
 }
 
-const manifest = readFileSync(join(ROOT, "agent.yaml"), "utf8");
 const run = Run.create();
 const name = newSessionName(NAME_PREFIX);
+// The API ignores the `name` option of a create from a manifest and makes up a name, so the
+// name goes into the manifest itself. sweep.ts finds leftovers by this prefix.
+const manifest = `name: ${name}\n` + readFileSync(join(ROOT, "agent.yaml"), "utf8");
 
 const t0 = performance.now();
 // wait: true (the default) polls every 2 s until READY. A session that fails is destroyed before this throws.
-const session = await hr.sessions.create({ manifest, name });
+const session = await hr.sessions.create({ manifest });
 run.timing("create-until-ready", performance.now() - t0);
 
 const info = session.info;

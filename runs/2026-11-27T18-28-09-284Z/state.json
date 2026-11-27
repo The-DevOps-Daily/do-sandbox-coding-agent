@@ -1,0 +1,11 @@
+{
+  "stage": "state",
+  "stamp": "5c4119601584a1b3",
+  "sdkVersion": "1.28.0",
+  "writtenAt": "2026-11-27T18:28:10.979Z",
+  "runId": "2026-11-27T18-28-09-284Z",
+  "sessionId": "01a21e43-cf29-7df0-94b0-70691e5be962",
+  "sessionName": "dd-sandbox-agent-5y9rwqbh",
+  "configId": "01a21e43-cd72-7961-ae65-5971a79a63ff",
+  "manifest": "name: dd-sandbox-agent-5y9rwqbh\n# Claude Code in a Harness Runtime sandbox, on a model hosted by DigitalOcean.\n# No Anthropic key: the SDK asks the API to mint a managed model access key for\n# this session, and destroying the session revokes it.\nharness: claude-code\nsize: mars-2vcpu-4gb\n# Pause after 10 idle minutes instead of the default 15, in case a script dies.\nidle_timeout: 10m\nlabels:\n  app: do-sandbox-coding-agent\nenv:\n  HARNESS_INFERENCE_MODEL: anthropic-claude-5.5-haiku\n# Naming any host turns the allowlist on. The platform adds its own hosts, the\n# adapter's hosts and the inference endpoint; github.com is for the clone.\negress:\n  - github.com\npermissions:\n  default: ask\n  rules:\n    - tool: file.read\n      action: allow\n    - tool: file.write\n      action: allow\n    - tool: bash\n      action: ask\n    - tool: bash\n      match: { command: \"git push*\" }\n      action: deny\n"
+}

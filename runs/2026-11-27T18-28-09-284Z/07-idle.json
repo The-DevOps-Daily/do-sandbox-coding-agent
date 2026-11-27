@@ -1,0 +1,18 @@
+{
+  "stage": "07-idle",
+  "stamp": "5c4119601584a1b3",
+  "sdkVersion": "1.28.0",
+  "writtenAt": "2026-11-27T18:39:36.906Z",
+  "idleTimeoutSeconds": 600,
+  "paused": true,
+  "pauseReason": "idle",
+  "statusesSeen": [
+    "SESSION_STATUS_READY",
+    "SESSION_STATUS_PAUSED"
+  ],
+  "wake": {
+    "execExitCode": 0,
+    "fixStillThere": true,
+    "statusAfter": "SESSION_STATUS_READY"
+  }
+}

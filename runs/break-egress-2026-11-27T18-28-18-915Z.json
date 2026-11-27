@@ -1,0 +1,50 @@
+{
+  "stamp": "5c4119601584a1b3",
+  "sdkVersion": "1.28.0",
+  "manifest": {
+    "name": "dd-sandbox-agent-egress-1ac45rhj",
+    "harness": "none",
+    "size": "mars-1vcpu-1gb",
+    "idle_timeout": "5m",
+    "egress": [
+      "github.com"
+    ]
+  },
+  "results": [
+    {
+      "label": "allowed: git ls-remote github.com",
+      "command": "git ls-remote https://github.com/The-DevOps-Daily/do-sandbox-coding-agent HEAD | cut -c1-12",
+      "exitCode": 0,
+      "stdout": "3f10021d123c",
+      "stderr": ""
+    },
+    {
+      "label": "blocked: npm view",
+      "command": "npm view left-pad version --fetch-retries=0 --fetch-timeout=15000",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "npm error code E403\nnpm error 403 403 Forbidden - GET https://registry.npmjs.org/left-pad\nnpm error 403 In most cases, you or one of your dependencies are requesting a package version that is forbidden by your security policy, or on a server you do not have access to.\nnpm error A complete log of this run can be found in: /root/.npm/_logs/2026-11-27T18_28_15_568Z-debug-0.log"
+    },
+    {
+      "label": "blocked: pip download",
+      "command": "pip download --no-deps --timeout 15 --retries 0 -d /tmp/p requests",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "ERROR: Could not find a version that satisfies the requirement requests (from versions: none)\nERROR: No matching distribution found for requests"
+    },
+    {
+      "label": "blocked: curl example.com",
+      "command": "curl -sS -m 15 -o /dev/null -w '%{http_code}' https://example.com",
+      "exitCode": 56,
+      "stdout": "000",
+      "stderr": "curl: (56) CONNECT tunnel failed, response 403"
+    },
+    {
+      "label": "platform host: registry.digitalocean.com",
+      "command": "curl -sS -m 15 -o /dev/null -w '%{http_code}' https://registry.digitalocean.com/v2/",
+      "exitCode": 0,
+      "stdout": "401",
+      "stderr": ""
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+diff --git a/original-format.js b/agent-format.js
+index d3140b5..51ff935 100644
+--- a/original-format.js
++++ b/agent-format.js
+@@ -7,7 +7,12 @@ export function formatBytes(bytes) {
+   }
+   let value = bytes;
+   let unit = 0;
+-  while (value > 1024 && unit < UNITS.length - 1) {
++  // For KiB and above, compare the value as it will be displayed, so that
++  // e.g. 1023.99 KiB (shown as "1024.0 KiB") moves up to the next unit.
++  while (
++    unit < UNITS.length - 1 &&
++    (unit === 0 ? value >= 1024 : Number(value.toFixed(1)) >= 1024)
++  ) {
+     value /= 1024;
+     unit++;
+   }

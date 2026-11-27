@@ -1,0 +1,25 @@
+{
+  "stage": "01-create",
+  "stamp": "5c4119601584a1b3",
+  "sdkVersion": "1.28.0",
+  "writtenAt": "2026-11-27T18:28:10.988Z",
+  "sessionId": "01a21e43-cf29-7df0-94b0-70691e5be962",
+  "name": "dd-sandbox-agent-5y9rwqbh",
+  "status": "SESSION_STATUS_READY",
+  "agentKind": "AGENT_KIND_CLAUDE_CODE",
+  "idleTimeoutSeconds": 600,
+  "configId": "01a21e43-cd72-7961-ae65-5971a79a63ff",
+  "sandboxId": "01a21e43-d025-7ce7-939d-91010924e33c",
+  "createdAt": "2026-11-27T18:28:10.153Z",
+  "mutability": {
+    "model": true,
+    "env": true,
+    "secrets": true,
+    "tools": true,
+    "permissions": true,
+    "egress": true,
+    "systemPrompt": false,
+    "customTools": false,
+    "skills": false
+  }
+}

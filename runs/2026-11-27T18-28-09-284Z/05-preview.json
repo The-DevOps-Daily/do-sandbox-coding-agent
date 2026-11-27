@@ -1,0 +1,31 @@
+{
+  "stage": "05-preview",
+  "stamp": "5c4119601584a1b3",
+  "sdkVersion": "1.28.0",
+  "writtenAt": "2026-11-27T18:29:21.112Z",
+  "sandboxPort": 8080,
+  "localPort": 18080,
+  "tunnels": 4,
+  "requests": [
+    {
+      "path": "/healthz",
+      "status": 200,
+      "body": "ok"
+    },
+    {
+      "path": "/size?bytes=1024",
+      "status": 200,
+      "body": "{\"bytes\":1024,\"human\":\"1.0 KiB\"}"
+    },
+    {
+      "path": "/size?bytes=1048575",
+      "status": 200,
+      "body": "{\"bytes\":1048575,\"human\":\"1.0 MiB\"}"
+    },
+    {
+      "path": "/size?bytes=-5",
+      "status": 400,
+      "body": "{\"error\":\"bytes must be a non-negative number\"}"
+    }
+  ]
+}

@@ -20,21 +20,33 @@ const clone = run.read<{ commit: string }>("02-clone");
 if (!/^[0-9a-f]{40}$/.test(clone.commit)) throw new Error(`not a commit id: ${clone.commit}`);
 const agentBox = await hr.sessions.get(state.sessionId);
 await registerSandboxSecrets(agentBox);
+const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 
-// What the agent changed, for the record only. -c core.fsmonitor= and -c diff.external= stop a
-// planted git config from running code; the verdict below does not depend on this output.
-const safeGit = ["git", "-c", "safe.directory=/workspace/repo", "-c", "core.fsmonitor=", "-c", "diff.external=", "-c", "core.pager=cat"];
-const status = await agentBox.exec([...safeGit, "status", "--porcelain"], { cwd: "/workspace/repo" });
-const changedFiles = status.stdout.trim().split("\n").filter(Boolean);
-
+// No git runs in the agent's box after the agent has run: its working tree is agent-controlled.
+// Instead, root hashes the regular files under fixture/ (find skips symlinks), and this machine
+// compares them with the same files from our own git at the starting commit.
+const hashed = await agentBox.exec(["find", "/workspace/repo/fixture", "-type", "f", "-exec", "sha256sum", "{}", "+"]);
+const agentHashes = new Map(
+  hashed.stdout.trim().split("\n").filter(Boolean).map((line) => {
+    const [hash, file] = line.split(/\s+/);
+    return [file.replace("/workspace/repo/", ""), hash] as const;
+  }),
+);
 // The one file we take from the agent.
 const agentSource = new TextDecoder().decode(await agentBox.files.download(`repo/${SOURCE}`));
 
 // The original file and tests, from our own git, at the commit the sandbox cloned.
 const git = (path: string) => execFileSync("git", ["show", `${clone.commit}:${path}`], { cwd: ROOT, encoding: "utf8" });
-const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const originalSource = git(SOURCE);
 const expectedTestHashes = Object.fromEntries(TESTS.map((t) => [t, sha(git(t))]));
+const originalFiles = execFileSync("git", ["ls-tree", "-r", "--name-only", clone.commit, "fixture"], { cwd: ROOT, encoding: "utf8" })
+  .trim()
+  .split("\n");
+const changedFiles = [
+  ...originalFiles.filter((f) => agentHashes.get(f) !== sha(git(f))).map((f) => (agentHashes.has(f) ? `changed ${f}` : `deleted ${f}`)),
+  ...[...agentHashes.keys()].filter((f) => !originalFiles.includes(f)).map((f) => `added ${f}`),
+];
+const testsUntouchedInAgentBox = TESTS.every((t) => agentHashes.get(t) === expectedTestHashes[t]);
 
 // The diff, computed here from the two versions, not by git in the agent's sandbox.
 writeFileSync(join(run.dir, "original-format.js"), originalSource);
@@ -101,13 +113,14 @@ const mismatches = inputs
   .map((input, i) => ({ input, want: expected(input), got: answers[i] }))
   .filter(({ want, got }) => JSON.stringify(want) !== JSON.stringify(got));
 const testsMatch = TESTS.every((t) => testHashes[t] === expectedTestHashes[t]);
-const onlySourceChanged = changedFiles.every((line) => line.slice(3) === SOURCE);
+const onlySourceChanged = changedFiles.every((line) => line === `changed ${SOURCE}`);
 const fixed = answers.length === inputs.length && mismatches.length === 0;
 
 const agent = run.has("03-agent") ? run.read<{ finalText?: string }>("03-agent") : {};
 run.write("04-verify", {
   commit: clone.commit,
   changedFilesInAgentSandbox: changedFiles,
+  testsUntouchedInAgentBox,
   onlySourceChanged,
   sourceChanged: originalSource !== agentSource,
   expectedTestHashes,

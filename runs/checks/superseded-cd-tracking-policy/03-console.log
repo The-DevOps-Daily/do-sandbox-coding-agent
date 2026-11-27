@@ -1,0 +1,19 @@
+
+[approval] Bash: cd /workspace/repo/fixture && ls -la && cat src/format.js && ls test && cat test/*.js && cat package.json 2>/dev/null; node --test 2>&1 | tail -60 -> reject (unparsed shell syntax in: cat test/*.js)
+
+[approval] Bash: cd /workspace/repo/fixture && ls -la && ls test && cat src/format.js && cat package.json -> approve
+
+[approval] Bash: cd /workspace/repo/fixture && node --test 2>&1 | tail -80 -> reject (unparsed shell syntax in: node --test 2>&1 | tail -80)
+
+[approval] Bash: node --test -> approve
+The failures are in the unit-promotion logic: `value > 1024` should be `>= 1024`, and the rounding case (`1048575` bytes → `"1024.0 KiB"`) needs the promotion check to use the rounded value. I'll fix both in `format.js`.
+[approval] Bash: node --test -> approve
+All 6 tests in `fixture/test/` now pass with `node --test`. The fix is in `fixture/src/format.js`, and no test files were changed.
+
+The bug was in the unit-promotion loop of `formatBytes`. It compared the raw value against `> 1024`, which caused two problems:
+- Exactly 1024 bytes stayed as `"1024 B"` instead of `"1.0 KiB"`.
+- Values just under a unit boundary, such as 1048575 bytes, printed as `"1024.0 KiB"` instead of `"1.0 MiB"`.
+
+The loop now promotes based on the value as it will be displayed (`Number(value.toFixed(1)) >= 1024`), so the unit always matches the printed number.
+
+completed: 10 tokens in, 2582 out, cost 183540 micro-USD

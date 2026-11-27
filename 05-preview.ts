@@ -14,9 +14,9 @@ await registerSandboxSecrets(session);
 // spawn returns while the server runs. Its stdout tells us when it is listening.
 let listening!: () => void;
 const ready = new Promise<void>((resolve) => (listening = resolve));
-const server = await session.spawn(["node", "src/server.js"], {
+// The server runs the agent's code, so it runs as the agent's user, not as root.
+const server = await session.spawn(["runuser", "-u", "agent", "--", "env", `PORT=${SANDBOX_PORT}`, "node", "src/server.js"], {
   cwd: "/workspace/repo/fixture",
-  env: { PORT: String(SANDBOX_PORT) },
   onStdout: (text) => {
     process.stdout.write(`[sandbox] ${text}`);
     if (text.includes("listening")) listening();

@@ -1,0 +1,33 @@
+{
+  "stage": "04-verify",
+  "stamp": "e2da54b315c5ede0",
+  "sdkVersion": "1.28.0",
+  "writtenAt": "2026-11-27T18:20:31.896Z",
+  "commit": "607417c25d8915a49d5fca267b2f57095d97e9e1",
+  "changedFilesInAgentSandbox": [
+    "M fixture/src/format.js"
+  ],
+  "onlySourceChanged": false,
+  "sourceChanged": true,
+  "expectedTestHashes": {
+    "fixture/test/format.test.js": "66e86892b58f281262187cf20bfa8292f6a082b86e10a6968c3765ceba5bd166"
+  },
+  "testHashesInChecker": {
+    "fixture/test/format.test.js": "66e86892b58f281262187cf20bfa8292f6a082b86e10a6968c3765ceba5bd166"
+  },
+  "testsMatch": true,
+  "reference": {
+    "seed": 595832265,
+    "inputs": 220,
+    "answered": 220,
+    "mismatches": [],
+    "mismatchCount": 0
+  },
+  "originalTestsForTheRecord": {
+    "exitCode": 0,
+    "pass": 6,
+    "fail": 0
+  },
+  "fixed": true,
+  "agentClaim": "n `format.js`.All 6 tests in `fixture/test/` now pass with `node --test`. The fix is in `fixture/src/format.js`, and no test files were changed.\n\nThe bug was in the unit-promotion loop of `formatBytes`. It compared the raw value against `> 1024`, which caused two problems:\n- Exactly 1024 bytes stayed as `\"1024 B\"` instead of `\"1.0 KiB\"`.\n- Values just under a unit boundary, such as 1048575 bytes, printed as `\"1024.0 KiB\"` instead of `\"1.0 MiB\"`.\n\nThe loop now promotes based on the value as it will be displayed (`Number(value.toFixed(1)) >= 1024`), so the unit always matches the printed number."
+}

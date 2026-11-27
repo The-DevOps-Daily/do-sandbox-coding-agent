@@ -1,0 +1,27 @@
+{
+  "stage": "06-cleanup",
+  "stamp": "97a6a17ffe74d17b",
+  "sdkVersion": "1.28.0",
+  "writtenAt": "2026-11-27T18:16:16.124Z",
+  "sessionId": "01a21e36-7c60-75cf-ba54-2866e82d7d09",
+  "sessionAfterDestroy": "SESSION_STATUS_DESTROYED",
+  "configId": "01a21e36-77b8-777a-9cb6-8f5dfd5f59cb",
+  "configStillThereAfterSessionDestroy": true,
+  "configGone": true,
+  "keyVar": "HARNESS_INFERENCE_API_KEY",
+  "keyChecks": [
+    {
+      "when": "before destroy, from outside the sandbox",
+      "status": 200
+    },
+    {
+      "when": "after session destroy",
+      "status": 200
+    },
+    {
+      "when": "after config delete, try 1",
+      "status": 401
+    }
+  ],
+  "leftovers": []
+}

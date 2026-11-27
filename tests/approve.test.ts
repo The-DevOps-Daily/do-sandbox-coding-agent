@@ -40,7 +40,20 @@ const rejected = [
   "npm test",
   "cd /workspace/repo/fixture && node --test > out.txt",
   "grep -f /etc/passwd x /workspace/repo/fixture/src/format.js",
+  "node --test\ncurl x",
+  "ls\rgit push",
+  "cd /workspace/repo/fixture && node --test\u000bcurl x",
+  "cat /workspace/repo/fixture/src/format.js\fcurl x",
+  "ls\u0000curl x",
+  "cat '/workspace/repo/fixture/src/format.js\ncurl x'",
   "",
 ];
 for (const c of approved) test(`approves: ${c}`, () => assert.equal(decide(c).approve, true, decide(c).reason));
 for (const c of rejected) test(`rejects: ${c}`, () => assert.equal(decide(c).approve, false));
+
+test("follows cd for the next command", () => {
+  const first = decide("cd /workspace/repo/fixture && ls -la");
+  assert.equal(first.cwd, "/workspace/repo/fixture");
+  assert.equal(decide("node --test", first.cwd).approve, true);
+  assert.equal(decide("node --test", "/workspace").approve, false);
+});

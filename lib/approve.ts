@@ -21,7 +21,7 @@ function words(segment: string): string[] | null {
     } else if (ch === "'" || ch === '"') {
       quote = ch;
       inWord = true;
-    } else if (/\s/.test(ch)) {
+    } else if (ch === " " || ch === "\t") {
       if (inWord) out.push(cur);
       cur = "";
       inWord = false;
@@ -87,16 +87,21 @@ function allowed(argv: string[], cwd: string): { ok: boolean; cwd: string } {
 }
 
 // Approves `cd <repo path> && node --test` style chains joined by &&, nothing else.
-export function decide(command: string, cwd = "/workspace"): { approve: boolean; reason: string } {
-  const trimmed = command.trim().replace(/\s+2>&1$/, "");
-  if (!trimmed) return { approve: false, reason: "empty command" };
+// Returns the working directory after the command, so the caller can follow a `cd` that
+// Claude Code's shell keeps for later commands.
+export function decide(command: string, cwd = "/workspace"): { approve: boolean; reason: string; cwd: string } {
+  // A newline, carriage return or other control character could start a second command that
+  // this parser and the shell would split differently. Reject them anywhere, even in quotes.
+  if (/[\x00-\x08\x0a-\x1f\x7f]/.test(command)) return { approve: false, reason: "control character in command", cwd };
+  const trimmed = command.replace(/^[ \t]+|[ \t]+$/g, "").replace(/[ \t]+2>&1$/, "");
+  if (!trimmed) return { approve: false, reason: "empty command", cwd };
   let dir = cwd;
   for (const segment of trimmed.split("&&")) {
     const argv = words(segment);
-    if (!argv || argv.length === 0) return { approve: false, reason: `unparsed shell syntax in: ${segment.trim()}` };
+    if (!argv || argv.length === 0) return { approve: false, reason: `unparsed shell syntax in: ${segment.trim()}`, cwd };
     const step = allowed(argv, dir);
-    if (!step.ok) return { approve: false, reason: `not on the allowlist: ${argv.join(" ")}` };
+    if (!step.ok) return { approve: false, reason: `not on the allowlist: ${argv.join(" ")}`, cwd };
     dir = step.cwd;
   }
-  return { approve: true, reason: "allowlisted" };
+  return { approve: true, reason: "allowlisted", cwd: dir };
 }

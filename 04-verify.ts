@@ -6,7 +6,10 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { client, NAME_PREFIX, newSessionName, redact, registerSandboxSecrets, REPO_URL, ROOT, Run, testCounts } from "./lib/run.js";
+import { randomInt } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { expected, verifyInputs } from "./lib/reference.js";
+import { client, NAME_PREFIX, newSessionName, redact, registerSandboxSecrets, REPO_URL, ROOT, Run } from "./lib/run.js";
 
 const SOURCE = "fixture/src/format.js";
 const TESTS = ["fixture/test/format.test.js"];
@@ -20,7 +23,7 @@ await registerSandboxSecrets(agentBox);
 
 // What the agent changed, for the record only. -c core.fsmonitor= and -c diff.external= stop a
 // planted git config from running code; the verdict below does not depend on this output.
-const safeGit = ["git", "-c", "core.fsmonitor=", "-c", "diff.external=", "-c", "core.pager=cat"];
+const safeGit = ["git", "-c", "safe.directory=/workspace/repo", "-c", "core.fsmonitor=", "-c", "diff.external=", "-c", "core.pager=cat"];
 const status = await agentBox.exec([...safeGit, "status", "--porcelain"], { cwd: "/workspace/repo" });
 const changedFiles = status.stdout.trim().split("\n").filter(Boolean);
 
@@ -44,8 +47,18 @@ try {
 }
 writeFileSync(join(run.dir, "04-agent.diff"), redact(diff));
 
-// A fresh sandbox with no agent: clone the original commit, drop in the agent's file, run our tests.
-let result: { exitCode: number; pass: number; fail: number; output: string; testHashes: Record<string, string> };
+// A fresh sandbox with no agent: clone the original commit and drop in the agent's file.
+// Two checks run there:
+//  1. The verdict. verify/probe.mjs (our code) loads the agent's formatBytes in its own process and
+//     prints its answers for inputs we choose, including 200 random sizes from a fresh seed. This
+//     machine compares them with lib/reference.ts. No assertion runs next to the agent's code.
+//  2. For the record only: the repository's original tests, hash-checked, with node --test. The
+//     agent's module runs in that test process, so it could fake a pass; the verdict ignores it.
+const seed = randomInt(2 ** 31);
+const inputs = verifyInputs(seed);
+let answers: ({ ok: string } | { err: string })[] = [];
+let tap = { exitCode: -1, pass: NaN, fail: NaN };
+let testHashes: Record<string, string> = {};
 {
   await using checker = await hr.sessions.create({
     manifest: { name: newSessionName(`${NAME_PREFIX}-verify`), harness: "none", size: "mars-1vcpu-1gb", idle_timeout: "5m", egress: ["github.com"] },
@@ -54,20 +67,42 @@ let result: { exitCode: number; pass: number; fail: number; output: string; test
   const checkout = await checker.exec(["git", "-c", "advice.detachedHead=false", "checkout", "-q", clone.commit], { cwd: "/workspace/verify" });
   if (cloned.exitCode !== 0 || checkout.exitCode !== 0) throw new Error(`verify clone failed: ${cloned.stderr}${checkout.stderr}`);
   await checker.files.upload(`verify/${SOURCE}`, agentSource);
+  await checker.files.upload("probe/probe.mjs", readFileSync(join(ROOT, "verify/probe.mjs"), "utf8"));
+
+  const probe = await checker.exec(["node", "/workspace/probe/probe.mjs", `/workspace/verify/${SOURCE}`], {
+    stdin: JSON.stringify(inputs),
+    cwd: "/workspace/probe",
+  });
+  const last = probe.stdout.trim().split("\n").pop() ?? "[]";
+  try {
+    answers = JSON.parse(last);
+  } catch {
+    answers = [];
+  }
+
   const hashes = await checker.exec(["sha256sum", ...TESTS], { cwd: "/workspace/verify" });
-  const testHashes = Object.fromEntries(
+  testHashes = Object.fromEntries(
     hashes.stdout.trim().split("\n").map((line) => {
       const [hash, file] = line.split(/\s+/);
       return [file, hash];
     }),
   );
-  const tests = await checker.exec("node --test 2>&1", { cwd: "/workspace/verify/fixture" });
-  result = { exitCode: tests.exitCode, ...testCounts(tests.stdout), output: tests.stdout, testHashes };
+  // TAP goes to a file outside the repository; read its final summary lines, not the first match.
+  const tests = await checker.exec(
+    ["node", "--test", "--test-reporter=tap", "--test-reporter-destination=/workspace/probe/tap.txt"],
+    { cwd: "/workspace/verify/fixture" },
+  );
+  const tapText = new TextDecoder().decode(await checker.files.download("probe/tap.txt"));
+  const lastCount = (word: string) => Number([...tapText.matchAll(new RegExp(`^# ${word} (\\d+)$`, "gm"))].pop()?.[1] ?? NaN);
+  tap = { exitCode: tests.exitCode, pass: lastCount("pass"), fail: lastCount("fail") };
 }
 
-const testsMatch = TESTS.every((t) => result.testHashes[t] === expectedTestHashes[t]);
+const mismatches = inputs
+  .map((input, i) => ({ input, want: expected(input), got: answers[i] }))
+  .filter(({ want, got }) => JSON.stringify(want) !== JSON.stringify(got));
+const testsMatch = TESTS.every((t) => testHashes[t] === expectedTestHashes[t]);
 const onlySourceChanged = changedFiles.every((line) => line.slice(3) === SOURCE);
-const fixed = testsMatch && result.exitCode === 0 && result.fail === 0 && result.pass > 0;
+const fixed = answers.length === inputs.length && mismatches.length === 0;
 
 const agent = run.has("03-agent") ? run.read<{ finalText?: string }>("03-agent") : {};
 run.write("04-verify", {
@@ -76,14 +111,15 @@ run.write("04-verify", {
   onlySourceChanged,
   sourceChanged: originalSource !== agentSource,
   expectedTestHashes,
-  testHashesInChecker: result.testHashes,
+  testHashesInChecker: testHashes,
   testsMatch,
-  tests: { exitCode: result.exitCode, pass: result.pass, fail: result.fail, output: result.output },
+  reference: { seed, inputs: inputs.length, answered: answers.length, mismatches: mismatches.slice(0, 20), mismatchCount: mismatches.length },
+  originalTestsForTheRecord: tap,
   fixed,
   agentClaim: agent.finalText?.slice(-600),
 });
 console.log(`agent sandbox changed: ${changedFiles.join(", ") || "(nothing)"}${onlySourceChanged ? "" : "  <- more than the source file"}`);
-console.log(`original tests in the checker: ${testsMatch ? "hashes match" : "HASH MISMATCH"}`);
-console.log(`node --test in a fresh sandbox: ${result.pass} pass, ${result.fail} fail`);
+console.log(`reference check (seed ${seed}): ${inputs.length - mismatches.length}/${inputs.length} answers match`);
+console.log(`original tests (record only, ${testsMatch ? "hashes match" : "HASH MISMATCH"}): ${tap.pass} pass, ${tap.fail} fail`);
 console.log(fixed ? "VERIFIED: fixed" : "NOT FIXED");
 if (!fixed) process.exit(1);

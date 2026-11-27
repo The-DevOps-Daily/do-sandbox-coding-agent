@@ -1,0 +1,32 @@
+{
+  "name": "do-sandbox-coding-agent",
+  "version": "1.0.0",
+  "description": "Run Claude Code in a DigitalOcean Harness Runtime sandbox from the TypeScript SDK, check its fix yourself, preview the app and clean up.",
+  "scripts": {
+    "create": "tsx 01-create.ts",
+    "clone": "tsx 02-clone.ts",
+    "agent": "tsx 03-agent.ts",
+    "verify": "tsx 04-verify.ts",
+    "preview": "tsx 05-preview.ts",
+    "cleanup": "tsx 06-cleanup.ts",
+    "sweep": "tsx sweep.ts",
+    "break:egress": "tsx breaks/egress.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@digitalocean/dots": "1.28.0",
+    "tsx": "4.23.15",
+    "ws": "8.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "@types/ws": "8.18.2",
+    "typescript": "5.9.3"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  }
+}

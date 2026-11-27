@@ -1,0 +1,27 @@
+# Claude Code in a Harness Runtime sandbox, on a model hosted by DigitalOcean.
+# No Anthropic key: the SDK asks the API to mint a managed model access key for
+# this session, and destroying the session revokes it.
+harness: claude-code
+size: mars-2vcpu-4gb
+# Pause after 10 idle minutes instead of the default 15, in case a script dies.
+idle_timeout: 10m
+labels:
+  app: do-sandbox-coding-agent
+env:
+  HARNESS_INFERENCE_MODEL: anthropic-claude-5.5-haiku
+# Naming any host turns the allowlist on. The platform adds its own hosts, the
+# adapter's hosts and the inference endpoint; github.com is for the clone.
+egress:
+  - github.com
+permissions:
+  default: ask
+  rules:
+    - tool: file.read
+      action: allow
+    - tool: file.write
+      action: allow
+    - tool: bash
+      action: ask
+    - tool: bash
+      match: { command: "git push*" }
+      action: deny

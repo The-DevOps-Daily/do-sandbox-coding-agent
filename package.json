@@ -8,6 +8,7 @@
     "agent": "tsx 03-agent.ts",
     "verify": "tsx 04-verify.ts",
     "preview": "tsx 05-preview.ts",
+    "idle": "tsx 07-idle.ts",
     "cleanup": "tsx 06-cleanup.ts",
     "sweep": "tsx sweep.ts",
     "break:egress": "tsx breaks/egress.ts",

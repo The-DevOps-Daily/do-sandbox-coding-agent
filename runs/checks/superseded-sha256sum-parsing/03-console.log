@@ -1,0 +1,17 @@
+
+[approval] Bash: node --test /workspace/repo/fixture/test/format.test.js -> approve
+
+[approval] Bash: ls -la /workspace/repo/fixture /workspace/repo/fixture/src /workspace/repo/fixture/test -> approve
+The root cause is the loop condition `value > 1024`, which should be `>= 1024`. The rounding case also needs handling: `1048575` bytes becomes `1023.999…` KiB, which `toFixed(1)` renders as `1024.0 KiB`. I'll make the loop check the rounded value.
+[approval] Bash: node --test /workspace/repo/fixture/test/format.test.js -> approve
+Fixed in `fixture/src/format.js`. All 6 tests pass, and I didn't touch anything under `fixture/test/`.
+
+The loop only scaled up when `value > 1024`, so exactly 1024 bytes stayed as `1024 B`, and values that rounded up to `1024.0` printed as `1024.0 KiB`. The loop now scales up when the value, rounded to one decimal as it will be displayed, is at least 1024:
+
+```js
+while (unit < UNITS.length - 1 && Number(value.toFixed(1)) >= 1024) {
+```
+
+I also added a comment explaining the rounding check.
+
+completed: 8 tokens in, 2664 out, cost 119668 micro-USD

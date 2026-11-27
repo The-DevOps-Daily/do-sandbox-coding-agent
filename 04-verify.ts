@@ -20,18 +20,19 @@ const clone = run.read<{ commit: string }>("02-clone");
 if (!/^[0-9a-f]{40}$/.test(clone.commit)) throw new Error(`not a commit id: ${clone.commit}`);
 const agentBox = await hr.sessions.get(state.sessionId);
 await registerSandboxSecrets(agentBox);
-const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+const sha = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
 
 // No git runs in the agent's box after the agent has run: its working tree is agent-controlled.
-// Instead, root hashes the regular files under fixture/ (find skips symlinks), and this machine
-// compares them with the same files from our own git at the starting commit.
-const hashed = await agentBox.exec(["find", "/workspace/repo/fixture", "-type", "f", "-exec", "sha256sum", "{}", "+"]);
-const agentHashes = new Map(
-  hashed.stdout.trim().split("\n").filter(Boolean).map((line) => {
-    const [hash, file] = line.split(/\s+/);
-    return [file.replace("/workspace/repo/", ""), hash] as const;
-  }),
-);
+// We list the regular files under fixture/ (find skips symlinks, NUL-separated), download each one
+// and hash it here, then compare with the same files from our own git at the starting commit.
+const listing = await agentBox.exec(["find", "/workspace/repo/fixture", "-type", "f", "-print0"]);
+const listed = listing.stdout.split("\0").filter(Boolean).map((p) => p.replace(/^\/workspace\/repo\//, ""));
+const badNames = listed.filter((p) => /[\s\x00-\x1f\x7f]/.test(p) || !p.startsWith("fixture/"));
+if (badNames.length || new Set(listed).size !== listed.length) {
+  throw new Error(`refusing an odd file listing from the agent box: ${JSON.stringify(badNames.slice(0, 5))}`);
+}
+const agentHashes = new Map<string, string>();
+for (const path of listed) agentHashes.set(path, sha(Buffer.from(await agentBox.files.download(`repo/${path}`))));
 // The one file we take from the agent.
 const agentSource = new TextDecoder().decode(await agentBox.files.download(`repo/${SOURCE}`));
 
@@ -92,13 +93,7 @@ let testHashes: Record<string, string> = {};
     answers = [];
   }
 
-  const hashes = await checker.exec(["sha256sum", ...TESTS], { cwd: "/workspace/verify" });
-  testHashes = Object.fromEntries(
-    hashes.stdout.trim().split("\n").map((line) => {
-      const [hash, file] = line.split(/\s+/);
-      return [file, hash];
-    }),
-  );
+  for (const t of TESTS) testHashes[t] = sha(Buffer.from(await checker.files.download(`verify/${t}`)));
   // TAP goes to a file outside the repository; read its final summary lines, not the first match.
   const tests = await checker.exec(
     ["node", "--test", "--test-reporter=tap", "--test-reporter-destination=/workspace/probe/tap.txt"],

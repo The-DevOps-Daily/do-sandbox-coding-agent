@@ -1,4 +1,4 @@
 node_modules/
 .env
-runs/*/timings.local.jsonl
-runs/*/.lock
+**/timings.local.jsonl
+**/.lock

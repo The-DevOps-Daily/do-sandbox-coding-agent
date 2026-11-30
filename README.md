@@ -43,8 +43,8 @@ The walkthrough and what we found: https://devops-daily.com/posts/run-claude-cod
 
 - The approval allowlist is a convenience, not the boundary. The sandbox and its egress allowlist
   are. The agent can still write files and run `node --test`, which runs code.
-- The managed model key is a plain environment variable inside the sandbox, and it worked from
-  outside the sandbox until its config was deleted. Treat everything in the sandbox as readable.
+- The managed model key is a plain environment variable inside the sandbox, and it works from
+  outside the sandbox. Treat everything in the sandbox as readable, and keep egress tight.
 - Verification never runs git or the repository's tests in the agent's sandbox.
 - `redact()` in [`lib/run.ts`](lib/run.ts) strips secret values and credential shapes from
   everything written to `runs/`.
